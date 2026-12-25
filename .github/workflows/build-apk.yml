@@ -6,12 +6,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Unzip project
         run: |
-          if [ ! -f SunoMobile.zip ]; then echo "::error::SunoMobile.zip repo me nahi mili (naam bilkul yahi ho)"; exit 1; fi
-          unzip -o -q SunoMobile.zip
-          if ! grep -q 'com.sunomobile.app' app/build.gradle.kts; then echo "::error::Zip purani hai, nayi SunoMobile.zip upload karein"; exit 1; fi
+          shopt -s nullglob nocaseglob
+          found=""
+          for z in *.zip; do
+            if unzip -p "$z" app/build.gradle.kts 2>/dev/null | grep -q 'versionCode = 4;'; then found="$z"; fi
+          done
+          if [ -z "$found" ]; then
+            echo "::error::Nayi zip (version 2.2) nahi mili. Repo me ye files hain: $(ls | tr '\n' ' ')"; exit 1
+          fi
+          rm -rf app
+          unzip -o -q "$found"
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
