@@ -10,13 +10,14 @@ jobs:
       - name: Unzip project
         run: |
           shopt -s nullglob nocaseglob
-          found=""
+          found=""; best=0
           for z in *.zip; do
-            if unzip -p "$z" app/build.gradle.kts 2>/dev/null | grep -q 'versionCode = 4;'; then found="$z"; fi
+            g=$(unzip -p "$z" app/build.gradle.kts 2>/dev/null) || continue
+            echo "$g" | grep -q 'com.sunomobile.app' || continue
+            v=$(echo "$g" | grep -o 'versionCode = [0-9]*' | grep -o '[0-9]*$')
+            if [ "$v" -gt "$best" ]; then best=$v; found="$z"; fi
           done
-          if [ -z "$found" ]; then
-            echo "::error::Nayi zip (version 2.2) nahi mili. Repo me ye files hain: $(ls | tr '\n' ' ')"; exit 1
-          fi
+          if [ -z "$found" ]; then echo "::error::SunoMobile zip repo me nahi mili"; exit 1; fi
           rm -rf app
           unzip -o -q "$found"
       - uses: actions/setup-java@v5
