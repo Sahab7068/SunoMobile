@@ -8,25 +8,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Unzip project
-        run: if ls *.zip >/dev/null 2>&1; then unzip -o "$(ls *.zip | head -1)"; fi
-      - uses: actions/setup-java@v4
+        run: |
+          if [ ! -f SunoMobile.zip ]; then echo "::error::SunoMobile.zip repo me nahi mili (naam bilkul yahi ho)"; exit 1; fi
+          unzip -o -q SunoMobile.zip
+          if ! grep -q 'com.sunomobile.app' app/build.gradle.kts; then echo "::error::Zip purani hai, nayi SunoMobile.zip upload karein"; exit 1; fi
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.13' }
       - name: Signing
-        env: { B64: "${{ secrets.KEYSTORE_BASE64 }}" }
+        env:
+          B64: ${{ secrets.KEYSTORE_BASE64 }}
+          PW: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$B64" ]; then
-            echo "::error::KEYSTORE_BASE64 secret missing hai"
-            exit 1
+          if [ -z "$B64" ]; then echo "::error::KEYSTORE_BASE64 secret missing"; exit 1; fi
+          if [ -z "$PW" ]; then echo "::error::KEYSTORE_PASSWORD secret missing"; exit 1; fi
+          if ! echo "$B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/k.jks"; then
+            echo "::error::KEYSTORE_BASE64 galat paste hua hai"; exit 1
           fi
-          echo "$B64" | base64 -d > "$RUNNER_TEMP/k.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass "$PW" -alias sunomobile >/dev/null; then
+            echo "::error::Password galat hai ya KEYSTORE_BASE64 adhoora hai"; exit 1
+          fi
           echo "KEYSTORE_FILE=$RUNNER_TEMP/k.jks" >> "$GITHUB_ENV"
       - name: Test and build
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: sunomobile
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle testDebugUnitTest assembleDebug assembleRelease bundleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
